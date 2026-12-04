@@ -1742,8 +1742,11 @@ class Client:
             # prefix on every call while feature flags are on.
             session_id = conversation_session_id(system, frames)
             # Everything a native is launched with: a kept one serves a step only while this is unchanged.
+            # Native names its cwd in the environment block of every request: the serving profile's own folder (#385),
+            # which a multiplexed gateway binds per call, so a kept process launched in another folder cannot serve.
             ident = hashlib.sha256(json.dumps([resolved, sorted(env.items()), upstream and [upstream.url, upstream.proxy],
-                                               kwargs['model'], body, system, session_id], default=str).encode()).hexdigest()
+                                               kwargs['model'], body, system, session_id, self._workdir()],
+                                              default=str).encode()).hexdigest()
             enabled, cap = session_settings()
             if not enabled or (not manifest and kwargs.get('hermes_auxiliary') is not True):
                 # Session mode was turned off, or the agent's own call carries no tools: a process kept before (even one

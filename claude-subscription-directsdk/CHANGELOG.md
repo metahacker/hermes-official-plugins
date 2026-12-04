@@ -122,6 +122,9 @@
 - Session mode: a later user turn that opens with one of Claude Code's command names (/help, /cost, /skills) reaches
   Claude from a kept process too, as main's #550 made it do per-call: the turn's frame carries Claude Code's
   `text_not_typed` mark. Before, the kept process ran the line as a local command and the step failed.
+- Session mode: a kept process serves a step only in the folder that step's per-call process runs in (main's #385:
+  the serving profile's own folder, which a multiplexed gateway binds per call). Claude Code names its folder in every
+  request, so a kept process launched in another profile's folder sent that one; the step now starts a new process.
 
 ## [0.5.0] - 2026-11-28
 
