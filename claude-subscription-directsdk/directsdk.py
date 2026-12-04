@@ -1812,7 +1812,7 @@ class Client:
                     native.admission.eager = session_id not in _BUFFER_TOOL_INPUT
                     try:
                         if how[0] == 'user':
-                            native.send(request, how[1], timeout)
+                            native.send(request, _queried(how[1]), timeout)
                         else:
                             if how[0] == 'steer':
                                 # Native reads its stdin in order, so the steer is queued when the results arrive and

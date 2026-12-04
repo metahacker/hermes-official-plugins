@@ -119,6 +119,9 @@
   ended, where the next step dropped it unread; a kept conversation fed the policy nothing. The event is now read as it
   arrives (under the serving profile's settings, in a multi-profile gateway too), and a step it reports nothing on
   feeds the window as the process last reported it.
+- Session mode: a later user turn that opens with one of Claude Code's command names (/help, /cost, /skills) reaches
+  Claude from a kept process too, as main's #550 made it do per-call: the turn's frame carries Claude Code's
+  `text_not_typed` mark. Before, the kept process ran the line as a local command and the step failed.
 
 ## [0.5.0] - 2026-11-28
 
