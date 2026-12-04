@@ -144,8 +144,10 @@ on the host shows up in the next command.
 
 ### The Hermes home
 
-The Hermes home (`HERMES_HOME`, normally `.hermes` in your home directory) is hidden as well. Two
-directories under it stay reachable: the backend's own state directory
+The Hermes home (`HERMES_HOME`, normally `.hermes` in your home directory) is hidden as well. A few
+directories under it stay reachable: the directories where Hermes stages what you hand the agent in a
+chat (`HERMES_HOME/attachments`, `HERMES_HOME/images`, `HERMES_HOME/composer-pastes`), read-only at
+their own paths so the agent can open the file its prompt names; the backend's own state directory
 (`HERMES_HOME/sandboxes/bwrap-*`) and the Hermes scratch directory (`HERMES_HOME/cache/scratch`, the
 path Hermes names in its system prompt and points `TMPDIR`, `TMP` and `TEMP` at). On the host the
 scratch directory is shared by every Hermes process and session, so the sandbox mounts its own
@@ -158,8 +160,9 @@ shared directory are not visible. "Session" is the terminal session Hermes keys 
 CLI, cron jobs and subagents share their parent's, so they share one scratch directory as they share
 one sandbox. Unused for a day, the directory is removed by Hermes' scratch pruning. With
 `terminal.home_mode: profile`, `HERMES_HOME/home` is the subprocess `HOME` and stays readable and
-writable; the rest of `HERMES_HOME` stays hidden, the files other sessions staged there (attachments,
-cached documents, images, pastes) included. When `HERMES_HOME` points elsewhere (a profile under
+writable. The rest of `HERMES_HOME` stays hidden, the documents cached from messaging platforms
+included. A staging directory that is a symlink into the rest of the Hermes home or into a directory a
+sandbox can write to is not bound (one warning in the log). When `HERMES_HOME` points elsewhere (a profile under
 `.hermes/profiles/<name>`), the default `.hermes` is hidden too, so a profile's sandbox cannot read the
 default home's `.env` or `auth.json`.
 
@@ -198,8 +201,11 @@ mount uses the resolved path, so a symlink changed later cannot redirect it. A p
   environment Hermes runs from (credentials, transcripts and the other profiles live there).
 
 A refused read-only `binds` entry or profile home stops the backend with an error naming it: skipping
-a read-only bind would leave the path as writable as the directory around it. Any other refused path
-is skipped with one warning in the log, and the sandbox runs without it.
+a read-only bind would leave the path as writable as the directory around it. The same check runs
+when the backend is set up: `hermes doctor` and `hermes status` show it on a `bubblewrap settings`
+row, and the dashboard lists the backend as needing setup with that error, so a refused entry is
+fixed before a session, not found as every command's failure. Any other refused path is skipped with
+one warning in the log, and the sandbox runs without it.
 
 A CA bundle you keep in the Hermes home therefore needs to move elsewhere (for example
 `/usr/local/share/ca-certificates`), and one in a dot directory needs that directory in `home_allow`.
@@ -298,6 +304,20 @@ writable mount.
 A source may be a directory, a file, a Unix socket (a service or agent socket you choose to share), a
 FIFO or a device node.
 
+Sharing a socket is not enough on its own. `/run/user/<uid>` inside the sandbox is an empty tmpfs, and
+the command prefix unsets `SSH_AUTH_SOCK`, `GPG_AGENT_INFO` and `DBUS_SESSION_BUS_ADDRESS` after the
+shell snapshot is built, so `env_passthrough` cannot put the bus address back. A compositor socket works
+when the bind and the variable that names it are both present (`HYPRLAND_INSTANCE_SIGNATURE` is not
+unset). The session bus needs the address set in the command itself:
+
+```bash
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+systemctl --user status
+```
+
+`hyprctl dispatch exec` and `systemctl --user start` run outside the sandbox. A command that knows the
+socket path can use it. Binding a socket does not widen what the prefix unsets.
+
 A read-write bind (or a writable working directory) that contains a credential path which does not
 exist on the host is refused when the backend starts: the backend hides a credential path by mounting
 over it, a path that is not there cannot be mounted over, and a command could then create it. A
@@ -346,8 +366,8 @@ no core changes:
 
 - Settings moved from `terminal.bubblewrap_*` to `plugins.entries.bubblewrap.settings.*`.
 - The sandbox notice reaches the model as a plugin system prompt section instead of a core prompt edit.
-- Background jobs are not refused up front (core has no plugin flag for that yet); they die with their
-  sandbox, as described above.
+- Background jobs are refused up front (`BACKGROUND_LAUNCH_REFUSAL`); the model is told background
+  processes are unavailable on this backend, as described above.
 - `execute_code` reaches the per-call path by falling back from the session kernel, instead of a core
   branch that skips it.
 - The gateway starts in the process directory, or your home directory when that is hidden, instead of
