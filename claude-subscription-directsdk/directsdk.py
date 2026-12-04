@@ -1447,8 +1447,22 @@ def _queried(frame):
     """A copy of the user frame native answers, marked as Hermes' text, never a command line: native runs a turn that
     opens with one of its built-in names (/skills, /help, /cost) as a local command even under --disable-slash-commands,
     and answers with no model request (#550). Native's own SDK mark for such a message; the text it sends is unchanged.
-    A replayed frame (shouldQuery false) is never parsed as a command and stays as it is."""
+    A replayed frame (shouldQuery false) goes as it is."""
     return {**frame, 'text_not_typed': True}
+
+
+def _opens_with_command(frame):
+    """A user turn of text that opens with '/'. Per-call replays it unmarked on the turn's later steps, and Claude Code
+    2.1.336 then runs it as a local command and sends that command's output upstream with it, where a kept process holds
+    the turn as Hermes wrote it: the two would differ from that step on."""
+    if frame.get('type') != 'user':
+        return False
+    content = frame['message']['content']
+    if isinstance(content, str):
+        return content.lstrip().startswith('/')
+    if any(b.get('type') == 'tool_result' for b in content):
+        return False
+    return next((b.get('text', '') for b in content if b.get('type') == 'text'), '').lstrip().startswith('/')
 
 
 class Client:
@@ -2147,9 +2161,10 @@ class Client:
         # Fast return removes these per-request files while native drains: safe on POSIX;
         # ignore_cleanup_errors already tolerates files still held open on Windows.
         # Kept only when native holds exactly the history Hermes will send next: a clean step through the relay, every
-        # call parked on Hermes, nothing native answered itself (a call whose arguments only parse leniently, #538).
+        # call parked on Hermes, nothing native answered itself (a call whose arguments only parse leniently, #538), and
+        # no turn that opens with '/', which per-call's later steps replay as Claude Code reads it (_opens_with_command).
         clean = (session and admission.used and not admission.denied and not native_error and not refused and not unparsed
-                 and not admission.capture.native_answers
+                 and not admission.capture.native_answers and not _opens_with_command(frames[-1])
                  and (routed if parked else final.get('subtype') == 'success' and not calls) and native.doubt is None)
         if session and native.doubt is not None:
             native.end_doubted()
