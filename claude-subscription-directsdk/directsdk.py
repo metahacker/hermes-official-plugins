@@ -2147,8 +2147,9 @@ class Client:
         # Fast return removes these per-request files while native drains: safe on POSIX;
         # ignore_cleanup_errors already tolerates files still held open on Windows.
         # Kept only when native holds exactly the history Hermes will send next: a clean step through the relay, every
-        # call parked on Hermes, nothing native answered itself.
+        # call parked on Hermes, nothing native answered itself (a call whose arguments only parse leniently, #538).
         clean = (session and admission.used and not admission.denied and not native_error and not refused and not unparsed
+                 and not admission.capture.native_answers
                  and (routed if parked else final.get('subtype') == 'success' and not calls) and native.doubt is None)
         if session and native.doubt is not None:
             native.end_doubted()

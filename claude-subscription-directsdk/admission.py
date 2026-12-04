@@ -763,6 +763,15 @@ def extends_previous(gate, payload):
     return True
 
 
+def _strict_json(raw):
+    """Whether ``raw`` is JSON as Claude Code's JSON.parse reads it: no raw control character in a string, no NaN."""
+    try:
+        json.loads(raw, parse_constant=lambda name: float(name + ' is not JSON'))
+    except ValueError:
+        return False
+    return True
+
+
 class Capture:
     def __init__(self):
         self.message = None
@@ -773,6 +782,9 @@ class Capture:
         self.unparsed = []
         # (id, native name, raw arguments) of each call whose streamed arguments did not parse.
         self.unparsed_calls = []
+        # Ids of complete calls whose arguments parse only leniently (a raw control character in a string, #538):
+        # Claude Code parses strictly and answers such a call itself instead of asking Hermes' MCP server.
+        self.native_answers = []
 
     def feed(self, chunk):
         self.pending += self.decoder.decode(chunk)
@@ -821,6 +833,8 @@ class Capture:
                 # strict=False: a model can write a raw control character (a literal tab or newline) inside an
                 # argument string, which is still a complete call; native and Hermes accept it (#538).
                 self.message['content'][index]['input'] = json.loads(raw, strict=False) if raw.strip() else {}
+                if raw.strip() and not _strict_json(raw):
+                    self.native_answers.append(self.message['content'][index].get('id'))
             except ValueError:
                 # Streamed tool input is not validated (``eager_input_streaming``): a reply cut at max_tokens ends
                 # mid-argument, and the API can stream invalid JSON. Dropped from native's turn at message_stop; the

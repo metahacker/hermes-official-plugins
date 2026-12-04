@@ -125,6 +125,10 @@
 - Session mode: a kept process serves a step only in the folder that step's per-call process runs in (main's #385:
   the serving profile's own folder, which a multiplexed gateway binds per call). Claude Code names its folder in every
   request, so a kept process launched in another profile's folder sent that one; the step now starts a new process.
+- Session mode: a tool call whose arguments hold a raw control character in a string (main's #538 hands it to Hermes
+  whole) no longer leaves a kept process waiting for a result it never asks for. Claude Code parses the arguments
+  strictly and answers the call itself, so that step's process is not kept and the next step replays into a new one.
+  Before, the next step waited until its timeout.
 
 ## [0.5.0] - 2026-11-28
 
