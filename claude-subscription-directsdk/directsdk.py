@@ -1452,9 +1452,10 @@ def _queried(frame):
 
 
 def _opens_with_command(frame):
-    """A user turn of text that opens with '/'. Per-call replays it unmarked on the turn's later steps, and Claude Code
-    2.1.336 then runs it as a local command and sends that command's output upstream with it, where a kept process holds
-    the turn as Hermes wrote it: the two would differ from that step on."""
+    """A user turn with a text block that opens with '/'. Per-call replays such a turn unmarked on the turn's later
+    steps, and Claude Code 2.1.336 then runs it as a local command (it reads the turn's last block) and sends that
+    command's output upstream with it, where a kept process holds the turn as Hermes wrote it: the two would differ
+    from that step on. Any text block counts, so a release that reads another block is covered too."""
     if frame.get('type') != 'user':
         return False
     content = frame['message']['content']
@@ -1462,7 +1463,7 @@ def _opens_with_command(frame):
         return content.lstrip().startswith('/')
     if any(b.get('type') == 'tool_result' for b in content):
         return False
-    return next((b.get('text', '') for b in content if b.get('type') == 'text'), '').lstrip().startswith('/')
+    return any(b.get('type') == 'text' and b.get('text', '').lstrip().startswith('/') for b in content)
 
 
 class Client:

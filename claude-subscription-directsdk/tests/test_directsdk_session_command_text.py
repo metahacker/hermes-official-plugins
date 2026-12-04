@@ -28,7 +28,14 @@ def run(c, turns, on_step=None):
     return None
 
 
-@pytest.mark.parametrize('text', ['/help', '/cost now', '/skills list mine'])
+# A turn of two text blocks: Claude Code 2.1.336 runs the last one as a command; the first is not one there, yet the
+# process still is not kept past it (any text block that opens with '/' ends it: the same bytes, one replay more).
+TWO_BLOCKS = [[{'type': 'text', 'text': 'Please explain this command'}, {'type': 'text', 'text': '/help'}],
+              [{'type': 'text', 'text': '/help'}, {'type': 'text', 'text': 'Please explain this command'}]]
+
+
+@pytest.mark.parametrize('text', ['/help', '/cost now', '/skills list mine', *TWO_BLOCKS],
+                         ids=['help', 'cost', 'skills', 'two-blocks-last', 'two-blocks-first'])
 def test_a_kept_turn_opening_with_a_command_name_reaches_claude_as_per_call(home, upstream, monkeypatch, text):
     turns = ('go', text)
     per_call_error = run(client(home, upstream, monkeypatch, session=False), turns)
@@ -42,6 +49,6 @@ def test_a_kept_turn_opening_with_a_command_name_reaches_claude_as_per_call(home
         return
     assert kept_error is None and len(expected) == 2 * FIRST_TURN
     assert upstream.bodies == expected
-    assert text.encode() in upstream.bodies[FIRST_TURN]
+    assert all(t.encode() in upstream.bodies[FIRST_TURN] for t in ([text] if isinstance(text, str) else [b['text'] for b in text]))
     # One process through the opening turn and the command turn's first step; the next step replays.
     assert len(set().union(*pids[:FIRST_TURN + 1])) == 1 and len(set().union(*pids)) == 2
