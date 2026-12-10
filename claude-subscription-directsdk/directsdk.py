@@ -1875,6 +1875,11 @@ class Client:
                     if native.admission.unversioned:
                         # Its own init never named the allowed version: this step runs per-call.
                         why, session = 'version', False
+                    elif native.admission.transport_retry_used:
+                        # It was native's retry of a request whose connection failed before delivery (#664), which is
+                        # not per-call's request. A one-shot replays the step as per-call runs it, retry included: a
+                        # new kept process would meet the same failure and be replayed again, without end.
+                        session = False
                 except _Doubt as doubt:
                     # Before its request went upstream: this step replays per-call bytes on a fresh one-shot.
                     why, session = doubt.why, False

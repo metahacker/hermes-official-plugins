@@ -135,7 +135,8 @@
   every step of a kept process, as on a per-call one. Before, the first step that delivered its answer used that retry
   up for the life of the process, and a reset on a later step failed it with `HERMES_MODEL_ADMISSION_CONSUMED`. Claude
   Code retries with a non-streaming request, which is not per-call's request: a kept process's relay refuses it before
-  upstream and the step replays into a new process.
+  upstream and the step replays on a one-shot process, as per-call runs it, so an upstream that keeps resetting fails
+  the step once instead of being sent it again by one new process after another.
 
 ## [0.5.2] - 2026-12-08
 

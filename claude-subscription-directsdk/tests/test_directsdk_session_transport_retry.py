@@ -8,11 +8,14 @@ on any later kept step a reset was answered with HERMES_MODEL_ADMISSION_CONSUMED
 Claude Code 2.1.337 retries a stream reset before its first byte with a non-streaming request (``"stream": false``,
 cache marks moved), not per-call's request. A per-call relay forwards it and cannot read the answer, so per-call fails
 that step (main's behaviour). A kept relay refuses it before upstream, since it does not extend the request before it,
-and the step replays into a new process whose request is per-call's: every request upstream sees is per-call's.
+and the step replays on a one-shot process, as per-call runs it: one more send of per-call's request, and native's
+retry from there on goes upstream as per-call's does. Before the one-shot, the step replayed into a new kept process,
+which met the same refusal: an upstream that kept resetting was sent the step again and again, without end.
 """
 import logging
 import socket
 import struct
+import time
 
 import pytest
 
@@ -33,7 +36,7 @@ class Resetting(Upstream):
 
     def do_POST(self):
         self.server.posts += 1
-        if self.server.posts in self.server.resets:
+        if self.server.posts in self.server.resets or self.server.posts >= self.server.reset_from:
             self.server.dropped.append(self.rfile.read(int(self.headers['Content-Length'])))
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
@@ -52,6 +55,7 @@ def upstream():
     import threading
     server = ThreadingHTTPServer(('127.0.0.1', 0), Resetting)
     server.bodies, server.slow, server.posts, server.resets, server.dropped = [], 0, 0, set(), []
+    server.reset_from = float('inf')
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -83,5 +87,23 @@ def test_a_kept_step_reset_before_delivery_sends_only_per_calls_bytes(home, upst
     assert upstream.dropped == [clean[nth - 1]]
     assert kept_error is None and upstream.bodies == clean
     restarts = [r.getMessage() for r in caplog.records if 'Claude session restart' in r.getMessage()]
-    assert restarts == ['Claude session restart (diverged): replaying into a new process']
-    assert len(set().union(*pids[:nth - 1])) == 1 and len(set().union(*pids)) == 2
+    assert restarts[0] == 'Claude session restart (diverged): replaying into a new process'
+    # The kept process served every step before the reset; the reset step replayed on a one-shot.
+    assert len(set().union(*pids[:nth - 1])) == 1 and pids[nth - 1] == set()
+
+
+def test_an_upstream_that_keeps_resetting_fails_the_kept_step_as_per_call(home, upstream, monkeypatch):
+    upstream.reset_from = 3
+    per_call_error = run(client(home, upstream, monkeypatch, session=False))
+    per_call = list(upstream.dropped)
+    # Per-call: the step's request (reset), then native's non-streaming retry (reset too); the step fails.
+    assert per_call_error and len(per_call) == 2 and b'"stream":false' in per_call[1]
+
+    upstream.bodies, upstream.dropped, upstream.posts = [], [], 0
+    started = time.monotonic()
+    kept_error = run(client(home, upstream, monkeypatch, session=True))
+    # One kept attempt (reset), native's retry refused before upstream, then the one-shot replay sends what per-call
+    # sends: the same request and native's retry. The step fails as per-call's does, promptly.
+    assert kept_error == per_call_error
+    assert upstream.dropped == [per_call[0]] + per_call
+    assert time.monotonic() - started < 30
