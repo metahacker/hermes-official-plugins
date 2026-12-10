@@ -143,3 +143,15 @@ def test_hermes_internal_secrets_never_reach_a_kept_process_and_mentions_are_off
     assert {k: env.get(k) for k in KEPT_VALUE} == KEPT_VALUE
     assert env.get('CLAUDE_CODE_OAUTH_TOKEN') == LOGIN_A
     assert env.get('CLAUDE_CODE_DISABLE_FILE_MENTIONS') == '1'  # #467: no @path file read behind Hermes' back
+
+
+def test_a_console_api_key_row_starts_no_kept_process(home, upstream, monkeypatch):
+    # Main's #650: an Anthropic Console API key bills API usage, so the plugin refuses it before any process; a client
+    # that would keep its process from the first step refuses it the same way, and nothing reaches upstream.
+    c = hermes_client(home, upstream, monkeypatch, api_key='sk-ant-api03-' + 'k' * 40)
+    try:
+        with pytest.raises(directsdk.ClaudeCodeLoggedOut, match='Console API key'):
+            converse(c)
+        assert c._session is None and upstream.bodies == []
+    finally:
+        c.close()
