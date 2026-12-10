@@ -22,5 +22,5 @@ done
 echo "::group::session tests"
 CLAUDE_CODE_BIN="$claude" python -m pytest -q tests/test_directsdk_session.py tests/test_directsdk_session_lifecycle.py tests/test_directsdk_session_parked.py tests/test_directsdk_session_steer.py tests/test_directsdk_session_doubt.py tests/test_directsdk_session_version.py tests/test_directsdk_session_memory.py tests/test_directsdk_session_bytes.py \
   tests/test_directsdk_session_login.py tests/test_directsdk_session_command_text.py tests/test_directsdk_session_workdir.py \
-  tests/test_directsdk_session_tool_args.py
+  tests/test_directsdk_session_tool_args.py tests/test_directsdk_session_transport_retry.py
 echo "::endgroup::"
