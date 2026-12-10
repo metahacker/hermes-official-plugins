@@ -131,6 +131,11 @@
   whole) no longer leaves a kept process waiting for a result it never asks for. Claude Code parses the arguments
   strictly and answers the call itself, so that step's process is not kept and the next step replays into a new one.
   Before, the next step waited until its timeout.
+- Session mode: a relay transport failure before the first body byte (main's #664) gets Claude Code's one retry on
+  every step of a kept process, as on a per-call one. Before, the first step that delivered its answer used that retry
+  up for the life of the process, and a reset on a later step failed it with `HERMES_MODEL_ADMISSION_CONSUMED`. Claude
+  Code retries with a non-streaming request, which is not per-call's request: a kept process's relay refuses it before
+  upstream and the step replays into a new process.
 
 ## [0.5.2] - 2026-12-08
 

@@ -1000,7 +1000,11 @@ class Admission:
         with self.lock:
             self.timeout, self.queried, self.frames, self.expected = timeout, queried, frames, expected
             self.cancelled, self.used, self.denied, self.auth_retry_used = False, False, 0, False
-            self.request_id = self.status = self.failure = self.unrestored = None
+            # The one retry of a transport failure before delivery is this step's, as a per-call relay's is: an
+            # earlier step that delivered its answer does not use it up.
+            self.transport_retry_used = self.forwarded = False
+            self.request_id = self.status = self.failure = self.failure_source = self.unrestored = None
+            self.reset_at = self.plan_window = None
             self.capture, self.error_body, self.diverged = Capture(), b'', False
 
     def error_text(self):
